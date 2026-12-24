@@ -351,7 +351,7 @@
            ご自身のFirebaseプロジェクトのConfigを貼り付けてください。
            （未設定のままでもローカル動作・UI確認は可能です）
            ========================================== */
-        const MANUAL_FIREBASE_CONFIG = null;
+        /* const MANUAL_FIREBASE_CONFIG = null; */
         /* 例:
         const MANUAL_FIREBASE_CONFIG = {
             apiKey: "YOUR_API_KEY",
@@ -362,6 +362,17 @@
             appId: "YOUR_APP_ID"
         };
         */
+        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        const MANUAL_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBUEPGAY87jVsQacqMM61sEqr1B4tERizI",
+            authDomain: "xyz123-4def7.firebaseapp.com",
+            databaseURL: "https://xyz123-4def7-default-rtdb.firebaseio.com",
+            projectId: "xyz123-4def7",
+            storageBucket: "xyz123-4def7.firebasestorage.app",
+            messagingSenderId: "622644977381",
+            appId: "1:622644977381:web:2a84fbae02fa4e21b8be0c",
+            measurementId: "G-CMRCNL2QXC"
+        };
 
         const DEFAULT_TITLE = 'ビンゴ大会';
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'bingo-github-pages';
