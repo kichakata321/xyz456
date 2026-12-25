@@ -154,7 +154,7 @@
                 <div class="grid grid-cols-2 gap-2.5">
                     <div class="text-left">
                         <label for="host-room-input" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">ルームコード</label>
-                        <input id="host-room-input" type="text" maxlength="8" placeholder="自動4桁" class="w-full px-3 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-black tracking-widest text-white placeholder-indigo-300/60 focus:outline-none focus:border-yellow-400 uppercase">
+                        <input id="host-room-input" type="text" maxlength="8" placeholder="自動4桁 / 閲覧時必須" class="w-full px-3 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-black tracking-widest text-white placeholder-indigo-300/60 focus:outline-none focus:border-yellow-400 uppercase">
                     </div>
                     <div class="text-left">
                         <label for="host-max-number" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">数字の範囲 (1〜N)</label>
@@ -169,6 +169,9 @@
                 </div>
                 <button onclick="createHostRoom()" class="btn-3d w-full py-4 mt-1 rounded-2xl bg-gradient-to-r from-pink-500 to-orange-500 text-white font-black text-lg">
                     🚀 新しい部屋を作る
+                </button>
+                <button onclick="joinHostAsViewer()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-yellow-200 border border-yellow-400/30 font-bold text-sm transition flex items-center justify-center gap-1.5">
+                    👀 既存ルームを閲覧・サブ参加
                 </button>
             </div>
         </div>
@@ -203,13 +206,16 @@
                         <div class="text-xs font-bold text-yellow-200">
                             参加用ルームコード（<span id="host-range-badge" class="text-white">1〜75</span>）
                         </div>
-                        <div id="host-room-code-display" class="text-3xl font-black tracking-widest text-yellow-300">----</div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <div id="host-room-code-display" class="text-3xl font-black tracking-widest text-yellow-300">----</div>
+                            <span id="host-viewer-badge" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 font-black">👀 閲覧・サブ</span>
+                        </div>
                     </div>
                     <button onclick="copyRoomCode()" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-black text-sm shadow transition flex items-center gap-1 shrink-0">
                         📋 コピー
                     </button>
                 </div>
-                <div class="flex gap-2 pt-2 border-t border-white/10">
+                <div id="host-title-edit-row" class="flex gap-2 pt-2 border-t border-white/10">
                     <input id="host-edit-title-input" type="text" maxlength="30" placeholder="タイトルを変更..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs sm:text-sm font-bold text-white placeholder-indigo-200/60 focus:outline-none focus:border-yellow-400">
                     <button onclick="updateRoomTitleFromHost()" class="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white font-bold text-xs shrink-0 transition">
                         ✏️ 反映
@@ -235,7 +241,7 @@
                 <div class="w-full flex justify-between items-center mt-4 text-sm font-bold text-indigo-200 px-1">
                     <div>抽選済: <span id="stat-drawn" class="text-yellow-300 text-lg">0</span> / <span id="stat-total">75</span></div>
                     <div>残り: <span id="stat-remain" class="text-cyan-300 text-lg">75</span></div>
-                    <button onclick="openResetModal()" class="text-xs px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-200 border border-red-400/30 font-bold transition">
+                    <button id="btn-host-reset" onclick="openResetModal()" class="text-xs px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-200 border border-red-400/30 font-bold transition">
                         🔄 リセット
                     </button>
                 </div>
@@ -411,6 +417,7 @@
 
         let totalNumbers = DEFAULT_MAX_NUMBER;
         let currentRole = null;
+        let isHostViewer = false;
         let currentRoomCode = null;
         let currentRoomTitle = DEFAULT_TITLE;
         let drawnNumbers = [];
@@ -599,6 +606,57 @@
             return { char: 'O', color: 'text-purple-400' };
         }
 
+        function applyHostViewerMode(viewer) {
+            isHostViewer = viewer;
+            const badge = document.getElementById('host-viewer-badge');
+            const titleRow = document.getElementById('host-title-edit-row');
+            const resetBtn = document.getElementById('btn-host-reset');
+            const drawBtn = document.getElementById('btn-draw');
+            if (badge) badge.classList.toggle('hidden', !viewer);
+            if (titleRow) titleRow.classList.toggle('hidden', viewer);
+            if (resetBtn) resetBtn.classList.toggle('hidden', viewer);
+            if (drawBtn) {
+                drawBtn.disabled = viewer;
+                if (viewer) {
+                    drawBtn.textContent = '👀 閲覧専用（サブ司会者モード）';
+                    drawBtn.classList.remove('from-yellow-400', 'via-orange-500', 'to-pink-500', 'text-indigo-950', 'from-rose-500', 'to-red-600', 'text-white');
+                    drawBtn.classList.add('from-slate-600', 'to-slate-700', 'text-slate-200', 'cursor-not-allowed');
+                } else {
+                    drawBtn.textContent = '🎲 スタート！';
+                    drawBtn.classList.remove('from-slate-600', 'to-slate-700', 'text-slate-200', 'cursor-not-allowed', 'from-rose-500', 'to-red-600', 'text-white');
+                    drawBtn.classList.add('from-yellow-400', 'via-orange-500', 'to-pink-500', 'text-indigo-950');
+                }
+            }
+        }
+
+        window.joinHostAsViewer = () => {
+            const rawCode = document.getElementById('host-room-input').value.trim().toUpperCase();
+            if (!rawCode) {
+                showToast('閲覧する既存ルームのコードを入力してください');
+                return;
+            }
+            if (!db || !currentUser) {
+                showToast('リアルタイム同期が利用できないため閲覧接続できません');
+                return;
+            }
+            currentRole = 'host';
+            currentRoomCode = rawCode;
+            drawnNumbers = [];
+            hostParticipantsLoadedOnce = false;
+            knownHostBingoIds = new Set();
+            knownHostReachIds = new Set();
+
+            document.getElementById('host-room-code-display').textContent = rawCode;
+            document.getElementById('host-roulette-number').textContent = '--';
+            document.getElementById('host-roulette-letter').textContent = 'SYNCING';
+
+            applyHostViewerMode(true);
+            initBoard();
+            showView('host');
+            subscribeToRoomAsHost(rawCode);
+            showToast(`ルーム「${rawCode}」に閲覧・サブ司会者として接続しました`);
+        };
+
         window.createHostRoom = async () => {
             const rawTitle = document.getElementById('host-title-input').value.trim();
             const roomTitle = rawTitle || DEFAULT_TITLE;
@@ -608,6 +666,7 @@
 
             currentRole = 'host';
             currentRoomCode = code;
+            applyHostViewerMode(false);
             drawnNumbers = [];
             hostParticipantsLoadedOnce = false;
             knownHostBingoIds = new Set();
@@ -643,6 +702,7 @@
         };
 
         window.updateRoomTitleFromHost = async () => {
+            if (isHostViewer) return;
             const rawTitle = document.getElementById('host-edit-title-input').value.trim();
             const newTitle = rawTitle || DEFAULT_TITLE;
             applyTitle(newTitle);
@@ -899,6 +959,7 @@
         }
 
         window.handleDrawClick = () => {
+            if (isHostViewer) return;
             const available = [];
             for (let i = 1; i <= totalNumbers; i++) {
                 if (!drawnNumbers.includes(i)) available.push(i);
@@ -971,6 +1032,24 @@
             document.getElementById('stat-total').textContent = totalNumbers;
             document.getElementById('stat-remain').textContent = Math.max(0, totalNumbers - drawnNumbers.length);
             const latest = drawnNumbers[drawnNumbers.length - 1];
+            if (isHostViewer) {
+                const numEl = document.getElementById('host-roulette-number');
+                const letterEl = document.getElementById('host-roulette-letter');
+                if (latest) {
+                    const info = getBingoLetter(latest);
+                    if (numEl.textContent !== String(latest)) {
+                        numEl.textContent = latest;
+                        numEl.classList.remove('roulette-hit');
+                        void numEl.offsetWidth;
+                        numEl.classList.add('roulette-hit');
+                    }
+                    letterEl.textContent = info.char;
+                    letterEl.className = `text-xl sm:text-2xl font-black tracking-widest px-5 py-1 rounded-full bg-white/15 border border-white/20 mb-2 min-h-[40px] flex items-center justify-center ${info.color}`;
+                } else {
+                    numEl.textContent = '--';
+                    letterEl.textContent = 'READY';
+                }
+            }
             for (let n = 1; n <= totalNumbers; n++) {
                 const cell = document.getElementById(`board-cell-${n}`);
                 if (!cell) continue;
@@ -1310,7 +1389,7 @@
 
         let currentModalAction = null;
         window.openResetModal = () => {
-            if (isRolling) return;
+            if (isRolling || isHostViewer) return;
             document.getElementById('modal-icon').textContent = '🔄';
             document.getElementById('modal-title').textContent = 'ゲームをリセット';
             document.getElementById('modal-message').textContent = 'この部屋の抽選履歴をすべて消去して最初からやり直しますか？';
