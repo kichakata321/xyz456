@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ビンゴ大会</title>
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: M PLUS Rounded 1c -->
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4c1d95 100%);
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+        .roulette-display {
+            text-shadow: 0 0 20px rgba(253, 224, 71, 0.6), 0 4px 0 rgba(0, 0, 0, 0.3);
+        }
+        .roulette-hit {
+            animation: popHit 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes popHit {
+            0% { transform: scale(0.5); opacity: 0.5; }
+            50% { transform: scale(1.25); color: #fde047; }
+            100% { transform: scale(1); }
+        }
+        .btn-3d {
+            transition: all 0.1s;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3), 0 10px 20px rgba(0, 0, 0, 0.2);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.2);
+        }
+        .board-cell {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .board-cell.drawn {
+            background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+            color: white;
+            font-weight: 900;
+            transform: scale(1.08);
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
+            border-color: #fde047;
+            z-index: 10;
+        }
+        .board-cell.latest {
+            animation: pulseLatest 1.5s infinite;
+            background: linear-gradient(135deg, #ec4899 0%, #f43f5e 100%);
+            box-shadow: 0 0 20px rgba(244, 63, 94, 0.9);
+            border: 2px solid #fff;
+        }
+        @keyframes pulseLatest {
+            0%, 100% { transform: scale(1.1); }
+            50% { transform: scale(1.22); }
+        }
+        .card-cell {
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+        .card-cell.drawn-hint {
+            border-color: #fde047 !important;
+            box-shadow: 0 0 12px rgba(253, 224, 71, 0.8);
+            animation: hintPulse 1.5s infinite;
+        }
+        @keyframes hintPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        .card-cell.punched {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            transform: scale(0.92);
+            box-shadow: inset 0 3px 6px rgba(0,0,0,0.3);
+            border-color: #6ee7b7;
+            animation: none;
+        }
+        .card-cell.punched::after {
+            content: '';
+            position: absolute;
+            inset: 4px;
+            border: 2px dashed rgba(255,255,255,0.6);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        .card-cell.free {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+            border-color: #fde047;
+        }
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #10b981;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #10b981;
+        }
+    </style>
+</head>
+<body class="p-3 sm:p-5 flex flex-col items-center">
+
+    <header class="w-full max-w-6xl flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 sm:mb-6">
+        <div class="flex items-center gap-3 cursor-pointer" onclick="showView('landing')">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-yellow-400 to-pink-500 flex items-center justify-center shadow-lg text-2xl sm:text-3xl shrink-0">
+                🎉
+            </div>
+            <div class="min-w-0">
+                <h1 id="app-title-display" class="text-xl sm:text-3xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-pink-300 to-cyan-300 truncate max-w-[260px] sm:max-w-lg">
+                    ビンゴ大会
+                </h1>
+                <p class="text-xs text-indigo-200 font-medium flex items-center gap-1.5">
+                    <span id="conn-dot" class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span>
+                    <span id="conn-text">接続準備中...</span>
+                </p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-home" onclick="showView('landing')" class="hidden glass-panel px-3 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-white/20 transition">
+                🏠 モード選択へ
+            </button>
+            <button id="btn-mute" onclick="toggleMute()" class="glass-panel px-3 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-white/20 transition flex items-center gap-1">
+                <span id="mute-icon">🔊</span>
+                <span id="mute-text" class="hidden sm:inline">音ON</span>
+            </button>
+        </div>
+    </header>
+
+    <main id="view-landing" class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center border-2 border-pink-400/30 hover:border-pink-400/70 transition">
+            <div class="text-5xl mb-3">🎤</div>
+            <h2 class="text-2xl font-black mb-2 text-yellow-300">司会者モード</h2>
+            <p class="text-sm text-indigo-200 mb-5 leading-relaxed">
+                新しいビンゴ大会の部屋を作成し、ルーレットを回します。<br>タイトル・数字の範囲・抽選結果はリアルタイム同期されます。
+            </p>
+            <div class="w-full flex flex-col gap-3 mt-auto">
+                <div class="text-left">
+                    <label for="host-title-input" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">イベントタイトル（任意・後から変更可）</label>
+                    <input id="host-title-input" type="text" maxlength="30" placeholder="例：〇〇新年会ビンゴ（空欄で「ビンゴ大会」）" class="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-bold text-white placeholder-indigo-300/60 focus:outline-none focus:border-yellow-400">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="text-left">
+                        <label for="host-room-input" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">ルームコード</label>
+                        <input id="host-room-input" type="text" maxlength="8" placeholder="自動4桁" class="w-full px-3 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-black tracking-widest text-white placeholder-indigo-300/60 focus:outline-none focus:border-yellow-400 uppercase">
+                    </div>
+                    <div class="text-left">
+                        <label for="host-max-number" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">数字の範囲 (1〜N)</label>
+                        <input id="host-max-number" type="number" min="24" max="99" value="75" class="w-full px-3 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-black text-yellow-300 focus:outline-none focus:border-yellow-400">
+                    </div>
+                </div>
+                <div class="flex gap-1.5 justify-center">
+                    <button type="button" onclick="setHostMaxPreset(35)" class="flex-1 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-indigo-100 border border-white/15 transition">1〜35</button>
+                    <button type="button" onclick="setHostMaxPreset(50)" class="flex-1 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-indigo-100 border border-white/15 transition">1〜50</button>
+                    <button type="button" onclick="setHostMaxPreset(75)" class="flex-1 py-1.5 rounded-lg bg-yellow-400/20 hover:bg-yellow-400/30 text-[11px] font-bold text-yellow-200 border border-yellow-400/40 transition">1〜75 (標準)</button>
+                    <button type="button" onclick="setHostMaxPreset(99)" class="flex-1 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-indigo-100 border border-white/15 transition">1〜99</button>
+                </div>
+                <button onclick="createHostRoom()" class="btn-3d w-full py-4 mt-1 rounded-2xl bg-gradient-to-r from-pink-500 to-orange-500 text-white font-black text-lg">
+                    🚀 新しい部屋を作る
+                </button>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center border-2 border-cyan-400/30 hover:border-cyan-400/70 transition">
+            <div class="text-5xl mb-3">📱</div>
+            <h2 class="text-2xl font-black mb-2 text-cyan-300">参加者モード</h2>
+            <p class="text-sm text-indigo-200 mb-5 leading-relaxed">
+                司会者から教えてもらった「4桁のルームコード」を入力して参加します。<br>自分だけの5×5ビンゴカードで遊べます！
+            </p>
+            <div class="w-full flex flex-col gap-3 mt-auto">
+                <div class="text-left">
+                    <label for="join-room-input" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">ルームコード（必須）</label>
+                    <input id="join-room-input" type="text" maxlength="8" placeholder="例: 1234" class="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-black tracking-widest text-white placeholder-indigo-300/60 focus:outline-none focus:border-cyan-400 uppercase">
+                </div>
+                <div class="text-left">
+                    <label for="join-name-input" class="block text-xs font-bold text-indigo-200 mb-1 ml-1">ニックネーム（任意）</label>
+                    <input id="join-name-input" type="text" maxlength="12" placeholder="例：たなか" class="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-center font-bold text-white placeholder-indigo-300/60 focus:outline-none focus:border-cyan-400">
+                </div>
+                <button onclick="joinParticipantRoom()" class="btn-3d w-full py-4 mt-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-black text-lg">
+                    🎫 部屋に参加する
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <main id="view-host" class="w-full max-w-6xl hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <section class="lg:col-span-5 flex flex-col gap-4 w-full">
+            <div class="glass-panel rounded-2xl p-4 flex flex-col gap-3 border border-yellow-400/40 bg-yellow-500/10">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold text-yellow-200">
+                            参加用ルームコード（<span id="host-range-badge" class="text-white">1〜75</span>）
+                        </div>
+                        <div id="host-room-code-display" class="text-3xl font-black tracking-widest text-yellow-300">----</div>
+                    </div>
+                    <button onclick="copyRoomCode()" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-black text-sm shadow transition flex items-center gap-1 shrink-0">
+                        📋 コピー
+                    </button>
+                </div>
+                <div class="flex gap-2 pt-2 border-t border-white/10">
+                    <input id="host-edit-title-input" type="text" maxlength="30" placeholder="タイトルを変更..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs sm:text-sm font-bold text-white placeholder-indigo-200/60 focus:outline-none focus:border-yellow-400">
+                    <button onclick="updateRoomTitleFromHost()" class="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white font-bold text-xs shrink-0 transition">
+                        ✏️ 反映
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-panel rounded-3xl p-6 flex flex-col items-center justify-center relative overflow-hidden">
+                <div id="host-roulette-letter" class="text-xl sm:text-2xl font-black tracking-widest px-5 py-1 rounded-full bg-white/15 border border-white/20 mb-2 text-yellow-300 min-h-[40px] flex items-center justify-center">
+                    READY
+                </div>
+
+                <div class="w-44 h-44 sm:w-56 sm:h-56 rounded-full bg-gradient-to-b from-indigo-950/90 to-purple-950/90 border-4 border-yellow-400/80 shadow-[0_0_40px_rgba(250,204,21,0.3)] flex items-center justify-center mb-5 relative">
+                    <div id="host-roulette-number" class="roulette-display text-7xl sm:text-8xl font-black text-white tabular-nums select-none">
+                        --
+                    </div>
+                </div>
+
+                <button id="btn-draw" onclick="handleDrawClick()" class="btn-3d w-full py-4 rounded-2xl bg-gradient-to-r from-yellow-400 via-orange-500 to-pink-500 text-indigo-950 font-black text-xl sm:text-2xl tracking-wider cursor-pointer disabled:opacity-50">
+                    🎲 スタート！
+                </button>
+
+                <div class="w-full flex justify-between items-center mt-4 text-sm font-bold text-indigo-200 px-1">
+                    <div>抽選済: <span id="stat-drawn" class="text-yellow-300 text-lg">0</span> / <span id="stat-total">75</span></div>
+                    <div>残り: <span id="stat-remain" class="text-cyan-300 text-lg">75</span></div>
+                    <button onclick="openResetModal()" class="text-xs px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-200 border border-red-400/30 font-bold transition">
+                        🔄 リセット
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-panel rounded-2xl p-4 flex flex-col gap-3">
+                <div class="flex justify-between items-center">
+                    <span class="text-sm font-bold text-indigo-200">👥 参加者状況 (<span id="stat-participants">0</span>人)</span>
+                    <div class="flex gap-2 text-xs font-black">
+                        <span class="px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 border border-amber-400/40">リーチ: <span id="stat-reach">0</span></span>
+                        <span class="px-2 py-0.5 rounded bg-pink-500/30 text-pink-200 border border-pink-400/40">ビンゴ: <span id="stat-bingo">0</span></span>
+                    </div>
+                </div>
+                <div id="host-participants-list" class="max-h-44 overflow-y-auto flex flex-col gap-1.5 pr-1">
+                    <div class="text-xs text-indigo-300/70 text-center py-2">参加者を待っています...</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-7 glass-panel rounded-3xl p-4 sm:p-6 w-full flex flex-col gap-4">
+            <div class="flex justify-between items-center px-1">
+                <h2 class="text-lg sm:text-xl font-black flex items-center gap-2">
+                    <span>📋</span> 出た数字ボード (<span id="board-range-label">1〜75</span>)
+                </h2>
+                <span id="board-mode-badge" class="text-xs bg-white/10 px-3 py-1 rounded-full text-indigo-200 font-bold">
+                    B / I / N / G / O
+                </span>
+            </div>
+
+            <div id="number-board" class="flex flex-col gap-2 sm:gap-3"></div>
+
+            <div class="mt-2 pt-3 border-t border-white/10">
+                <div class="text-xs font-bold text-indigo-200 mb-2">🕒 直近の数字</div>
+                <div id="recent-history" class="flex gap-2 overflow-x-auto pb-1 min-h-[40px] items-center">
+                    <span class="text-xs text-indigo-300/70">まだ抽選されていません</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <main id="view-card" class="w-full max-w-md hidden flex-col items-center gap-4">
+        <div class="w-full glass-panel rounded-2xl p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+                <div class="text-[10px] text-indigo-200 font-bold">
+                    ルーム: <span id="card-room-code" class="text-yellow-300">----</span>
+                    （<span id="card-range-badge">1〜75</span>）
+                </div>
+                <div class="text-xs font-black text-white truncate max-w-[160px]" id="card-nickname-display">ゲスト</div>
+            </div>
+            <div class="flex items-center gap-2 bg-indigo-950/60 px-3 py-1.5 rounded-xl border border-yellow-400/40 shrink-0">
+                <span class="text-xs text-indigo-200 font-bold">最新:</span>
+                <span id="card-latest-number" class="text-2xl font-black text-yellow-300 min-w-[36px] text-center">--</span>
+            </div>
+        </div>
+
+        <div class="w-full glass-panel rounded-2xl px-4 py-2.5 flex items-center justify-between">
+            <span class="text-sm font-bold text-indigo-100">⚡ 自動で穴を開ける</span>
+            <div class="relative inline-block w-12 mr-1 align-middle select-none transition duration-200 ease-in">
+                <input type="checkbox" id="toggle-auto-mark" onchange="onAutoMarkToggle()" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-gray-300 appearance-none cursor-pointer transition-all duration-200 right-6"/>
+                <label for="toggle-auto-mark" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-500 cursor-pointer"></label>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-3xl p-4 sm:p-5 w-full">
+            <div class="grid grid-cols-5 gap-2 mb-2 text-center">
+                <div class="font-black text-2xl text-rose-400">B</div>
+                <div class="font-black text-2xl text-amber-400">I</div>
+                <div class="font-black text-2xl text-emerald-400">N</div>
+                <div class="font-black text-2xl text-sky-400">G</div>
+                <div class="font-black text-2xl text-purple-400">O</div>
+            </div>
+
+            <div id="bingo-card-grid" class="grid grid-cols-5 gap-2"></div>
+
+            <div id="card-status-banner" class="mt-4 py-2 px-3 rounded-xl bg-white/10 text-center font-black text-sm text-indigo-100 min-h-[40px] flex items-center justify-center">
+                司会者の抽選を待っています...
+            </div>
+        </div>
+
+        <button onclick="openNewCardModal()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-indigo-200 transition">
+            🔀 カードを作り直す
+        </button>
+    </main>
+
+    <div id="celebration-overlay" onclick="this.classList.add('hidden')" class="fixed inset-0 z-50 hidden items-center justify-center pointer-events-auto bg-black/40 backdrop-blur-[2px]">
+        <div id="celebration-card" class="px-8 py-6 rounded-3xl text-center shadow-2xl border-4 transform transition-all animate-bounce">
+            <div id="celebration-emoji" class="text-6xl mb-2">🎉</div>
+            <div id="celebration-title" class="text-4xl font-black tracking-wider text-white drop-shadow-lg">BINGO!!</div>
+            <div id="celebration-sub" class="text-sm font-bold text-white/90 mt-1">1ライン達成！</div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl bg-indigo-950/95 border border-yellow-400/60 text-white font-bold text-sm shadow-2xl z-50 hidden transition-all max-w-[90vw] text-center"></div>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="glass-panel bg-indigo-950/95 rounded-3xl p-6 max-w-sm w-full text-center border border-white/20 shadow-2xl">
+            <div id="modal-icon" class="text-4xl mb-3">⚠️</div>
+            <h3 id="modal-title" class="text-xl font-black mb-2">確認</h3>
+            <p id="modal-message" class="text-sm text-indigo-200 mb-6 leading-relaxed"></p>
+            <div class="flex gap-3 justify-center">
+                <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">キャンセル</button>
+                <button id="modal-confirm-btn" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-pink-500 hover:opacity-90 text-white font-black transition shadow-lg">実行する</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const MANUAL_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBUEPGAY87jVsQacqMM61sEqr1B4tERizI",
+            authDomain: "xyz123-4def7.firebaseapp.com",
+            databaseURL: "https://xyz123-4def7-default-rtdb.firebaseio.com",
+            projectId: "xyz123-4def7",
+            storageBucket: "xyz123-4def7.firebasestorage.app",
+            messagingSenderId: "622644977381",
+            appId: "1:622644977381:web:2a84fbae02fa4e21b8be0c",
+            measurementId: "G-CMRCNL2QXC"
+        };
+
+        const DEFAULT_TITLE = 'ビンゴ大会';
+        const DEFAULT_MAX_NUMBER = 75;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'bingo-github-pages';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        function normalizeMaxNumber(val) {
+            const n = parseInt(val, 10);
+            if (isNaN(n)) return DEFAULT_MAX_NUMBER;
+            return Math.min(99, Math.max(24, n));
+        }
+
+        window.setHostMaxPreset = (num) => {
+            const el = document.getElementById('host-max-number');
+            if (el) el.value = num;
+        };
+
+        async function initFirebase() {
+            const dot = document.getElementById('conn-dot');
+            const text = document.getElementById('conn-text');
+            try {
+                let firebaseConfig = null;
+                if (MANUAL_FIREBASE_CONFIG) {
+                    firebaseConfig = MANUAL_FIREBASE_CONFIG;
+                } else if (typeof __firebase_config !== 'undefined') {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                } else {
+                    throw new Error('Firebase config is not set');
+                }
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
+                text.textContent = 'リアルタイム同期 ON';
+            } catch (err) {
+                console.warn('Firebase not configured or failed, running in local mode:', err);
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+                text.textContent = 'ローカル動作（Firebase未設定）';
+            }
+            restoreSessionIfAny();
+        }
+
+        let totalNumbers = DEFAULT_MAX_NUMBER;
+        let currentRole = null;
+        let currentRoomCode = null;
+        let currentRoomTitle = DEFAULT_TITLE;
+        let drawnNumbers = [];
+        let isRolling = false;
+        let rollInterval = null;
+        let isMuted = false;
+        let audioCtx = null;
+
+        let myNickname = 'ゲスト';
+        let cardNumbers = [];
+        let cardPunched = [];
+        let autoMark = false;
+        let lastAnnouncedStatus = 'playing';
+        let lastReachNumbersKey = '';
+        let myBingoAt = null;
+        let hasSyncedOnce = false;
+
+        // 司会者側：初回購読時の誤演出防止＆既知のリーチ・ビンゴID管理
+        let hostParticipantsLoadedOnce = false;
+        let knownHostBingoIds = new Set();
+        let knownHostReachIds = new Set();
+
+        let unsubRoom = null;
+        let unsubParticipants = null;
+
+        function applyTitle(rawTitle) {
+            const safeTitle = (rawTitle && rawTitle.trim()) ? rawTitle.trim() : DEFAULT_TITLE;
+            currentRoomTitle = safeTitle;
+            document.title = safeTitle;
+            const titleEl = document.getElementById('app-title-display');
+            if (titleEl) titleEl.textContent = safeTitle;
+            const editInput = document.getElementById('host-edit-title-input');
+            if (editInput && document.activeElement !== editInput) {
+                editInput.value = safeTitle === DEFAULT_TITLE ? '' : safeTitle;
+            }
+        }
+
+        function applyMaxNumberUI(maxNum) {
+            totalNumbers = normalizeMaxNumber(maxNum);
+            const label = `1〜${totalNumbers}`;
+            const hostBadge = document.getElementById('host-range-badge');
+            const cardBadge = document.getElementById('card-range-badge');
+            const boardLabel = document.getElementById('board-range-label');
+            const statTotal = document.getElementById('stat-total');
+            if (hostBadge) hostBadge.textContent = label;
+            if (cardBadge) cardBadge.textContent = label;
+            if (boardLabel) boardLabel.textContent = label;
+            if (statTotal) statTotal.textContent = String(totalNumbers);
+        }
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+        function playTickSound(pitch = 600) {
+            if (isMuted) return;
+            try {
+                const ctx = getAudioContext();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(pitch, ctx.currentTime);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.04);
+            } catch (e) {}
+        }
+        function playHitSound() {
+            if (isMuted) return;
+            try {
+                const ctx = getAudioContext();
+                [523.25, 659.25, 783.99, 1046.50].forEach((f, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = idx === 3 ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(f, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + idx * 0.03);
+                    osc.stop(ctx.currentTime + 0.75);
+                });
+            } catch (e) {}
+        }
+        function playReachSound() {
+            if (isMuted) return;
+            try {
+                const ctx = getAudioContext();
+                [{ f: 440, t: 0, d: 0.1 }, { f: 554.37, t: 0.1, d: 0.1 }, { f: 659.25, t: 0.2, d: 0.25 }].forEach(n => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(n.f, ctx.currentTime + n.t);
+                    gain.gain.setValueAtTime(0.14, ctx.currentTime + n.t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.t + n.d);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + n.t); osc.stop(ctx.currentTime + n.t + n.d);
+                });
+            } catch (e) {}
+        }
+        function playBingoSound() {
+            if (isMuted) return;
+            try {
+                const ctx = getAudioContext();
+                [{ f: 523.25, t: 0, d: 0.12 }, { f: 659.25, t: 0.12, d: 0.12 }, { f: 783.99, t: 0.24, d: 0.12 }, { f: 1046.50, t: 0.36, d: 0.5 }].forEach(n => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.f, ctx.currentTime + n.t);
+                    gain.gain.setValueAtTime(0.18, ctx.currentTime + n.t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.t + n.d);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + n.t); osc.stop(ctx.currentTime + n.t + n.d);
+                });
+            } catch (e) {}
+        }
+        function fireConfetti(isBig = false) {
+            if (typeof confetti === 'undefined') return;
+            if (isBig) {
+                const end = Date.now() + 2000;
+                (function frame() {
+                    confetti({ particleCount: 6, angle: 60, spread: 55, origin: { x: 0 } });
+                    confetti({ particleCount: 6, angle: 120, spread: 55, origin: { x: 1 } });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                }());
+            } else {
+                confetti({ particleCount: 45, spread: 70, origin: { y: 0.6 }, colors: ['#fde047', '#f43f5e', '#38bdf8', '#a855f7', '#34d399'] });
+            }
+        }
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        window.showView = (view) => {
+            document.getElementById('view-landing').classList.add('hidden');
+            document.getElementById('view-host').classList.add('hidden');
+            document.getElementById('view-host').classList.remove('grid');
+            document.getElementById('view-card').classList.add('hidden');
+            document.getElementById('view-card').classList.remove('flex');
+            const btnHome = document.getElementById('btn-home');
+
+            if (view === 'landing') {
+                cleanupListeners();
+                clearParticipantSession();
+                applyTitle(DEFAULT_TITLE);
+                document.getElementById('view-landing').classList.remove('hidden');
+                btnHome.classList.add('hidden');
+            } else if (view === 'host') {
+                document.getElementById('view-host').classList.remove('hidden');
+                document.getElementById('view-host').classList.add('grid');
+                btnHome.classList.remove('hidden');
+            } else if (view === 'card') {
+                document.getElementById('view-card').classList.remove('hidden');
+                document.getElementById('view-card').classList.add('flex');
+                btnHome.classList.remove('hidden');
+            }
+        };
+
+        window.toggleMute = () => {
+            isMuted = !isMuted;
+            document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+            document.getElementById('mute-text').textContent = isMuted ? '消音中' : '音ON';
+        };
+
+        function cleanupListeners() {
+            if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+            if (unsubParticipants) { unsubParticipants(); unsubParticipants = null; }
+        }
+
+        function getBingoLetter(num) {
+            if (totalNumbers !== 75) {
+                return { char: `1〜${totalNumbers}`, color: 'text-cyan-300' };
+            }
+            if (num <= 15) return { char: 'B', color: 'text-rose-400' };
+            if (num <= 30) return { char: 'I', color: 'text-amber-400' };
+            if (num <= 45) return { char: 'N', color: 'text-emerald-400' };
+            if (num <= 60) return { char: 'G', color: 'text-sky-400' };
+            return { char: 'O', color: 'text-purple-400' };
+        }
+
+        window.createHostRoom = async () => {
+            const rawTitle = document.getElementById('host-title-input').value.trim();
+            const roomTitle = rawTitle || DEFAULT_TITLE;
+            const rawCode = document.getElementById('host-room-input').value.trim().toUpperCase();
+            const code = rawCode || Math.floor(1000 + Math.random() * 9000).toString();
+            const maxNum = normalizeMaxNumber(document.getElementById('host-max-number').value);
+
+            currentRole = 'host';
+            currentRoomCode = code;
+            drawnNumbers = [];
+            hostParticipantsLoadedOnce = false;
+            knownHostBingoIds = new Set();
+            knownHostReachIds = new Set();
+
+            applyTitle(roomTitle);
+            applyMaxNumberUI(maxNum);
+            document.getElementById('host-room-code-display').textContent = code;
+            document.getElementById('host-edit-title-input').value = rawTitle;
+
+            const btn = document.getElementById('btn-draw');
+            btn.disabled = false;
+            btn.textContent = '🎲 スタート！';
+            document.getElementById('host-roulette-number').textContent = '--';
+            document.getElementById('host-roulette-letter').textContent = 'READY';
+
+            initBoard();
+            showView('host');
+
+            if (db && currentUser) {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', code);
+                await setDoc(roomRef, {
+                    title: roomTitle,
+                    maxNumber: totalNumbers,
+                    drawnNumbers: [],
+                    updatedAt: Date.now()
+                }, { merge: true });
+                subscribeToRoomAsHost(code);
+            } else {
+                updateHostUI();
+            }
+            showToast(`「${roomTitle}」(1〜${totalNumbers} / コード: ${code}) を作成しました！`);
+        };
+
+        window.updateRoomTitleFromHost = async () => {
+            const rawTitle = document.getElementById('host-edit-title-input').value.trim();
+            const newTitle = rawTitle || DEFAULT_TITLE;
+            applyTitle(newTitle);
+
+            if (db && currentUser && currentRoomCode) {
+                try {
+                    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', currentRoomCode);
+                    await setDoc(roomRef, { title: newTitle, updatedAt: Date.now() }, { merge: true });
+                    showToast(`タイトルを「${newTitle}」に更新しました！`);
+                } catch (e) {
+                    console.error('Title update failed:', e);
+                    showToast('タイトルの同期に失敗しました');
+                }
+            } else {
+                showToast(`タイトルを「${newTitle}」に変更しました`);
+            }
+        };
+
+        window.joinParticipantRoom = async () => {
+            const code = document.getElementById('join-room-input').value.trim().toUpperCase();
+            if (!code) {
+                showToast('ルームコードを入力してください');
+                return;
+            }
+            const nameInput = document.getElementById('join-name-input').value.trim();
+            myNickname = nameInput || 'ゲスト_' + Math.floor(Math.random() * 100);
+            currentRole = 'participant';
+            currentRoomCode = code;
+            hasSyncedOnce = false;
+
+            document.getElementById('card-room-code').textContent = code;
+            document.getElementById('card-nickname-display').textContent = myNickname;
+
+            const saved = loadParticipantLocal();
+            if (saved && saved.roomCode === code && Array.isArray(saved.cardNumbers)) {
+                applyMaxNumberUI(saved.maxNumber || DEFAULT_MAX_NUMBER);
+                cardNumbers = saved.cardNumbers;
+                cardPunched = saved.cardPunched;
+                autoMark = !!saved.autoMark;
+                document.getElementById('toggle-auto-mark').checked = autoMark;
+            } else {
+                applyMaxNumberUI(DEFAULT_MAX_NUMBER);
+                generateNewCard();
+            }
+
+            showView('card');
+            renderCard(true);
+
+            if (db && currentUser) {
+                subscribeToRoomAsParticipant(code);
+            }
+            saveParticipantLocal();
+            showToast(`ルーム「${code}」に参加しました！`);
+        };
+
+        window.copyRoomCode = () => {
+            if (!currentRoomCode) return;
+            const el = document.createElement('textarea');
+            el.value = currentRoomCode;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            showToast(`ルームコード「${currentRoomCode}」をコピーしました！`);
+        };
+
+        function subscribeToRoomAsHost(code) {
+            cleanupListeners();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', code);
+            unsubRoom = onSnapshot(roomRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (typeof data.title === 'string') applyTitle(data.title);
+                    if (data.maxNumber && normalizeMaxNumber(data.maxNumber) !== totalNumbers) {
+                        applyMaxNumberUI(data.maxNumber);
+                        initBoard();
+                    }
+                    drawnNumbers = data.drawnNumbers || [];
+                    updateHostUI();
+                }
+            }, (err) => console.error('Room snapshot error:', err));
+
+            const partsRef = collection(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', code, 'participants');
+            unsubParticipants = onSnapshot(partsRef, (snap) => {
+                const list = [];
+                snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                const order = { bingo: 0, reach: 1, playing: 2 };
+                list.sort((a, b) => {
+                    const diff = (order[a.status] ?? 2) - (order[b.status] ?? 2);
+                    if (diff !== 0) return diff;
+                    if (a.status === 'bingo' && b.status === 'bingo') {
+                        return (a.bingoAt || Number.MAX_SAFE_INTEGER) - (b.bingoAt || Number.MAX_SAFE_INTEGER);
+                    }
+                    return 0;
+                });
+
+                // 司会者画面の演出トリガー（初回ロード時は鳴らさない）
+                const newBingos = [];
+                const newReaches = [];
+                list.forEach(p => {
+                    if (p.status === 'bingo') {
+                        if (hostParticipantsLoadedOnce && !knownHostBingoIds.has(p.id)) {
+                            newBingos.push(p);
+                        }
+                        knownHostBingoIds.add(p.id);
+                    } else if (p.status === 'reach') {
+                        if (hostParticipantsLoadedOnce && !knownHostReachIds.has(p.id)) {
+                            newReaches.push(p);
+                        }
+                        knownHostReachIds.add(p.id);
+                    }
+                });
+
+                if (hostParticipantsLoadedOnce) {
+                    if (newBingos.length > 0) {
+                        const first = newBingos[0];
+                        const rankIdx = list.filter(x => x.status === 'bingo').findIndex(x => x.id === first.id) + 1;
+                        const label = newBingos.length === 1
+                            ? `${first.nickname || 'ゲスト'}さん`
+                            : `${first.nickname || 'ゲスト'}さん ほか${newBingos.length - 1}名`;
+                        triggerHostCelebration('bingo', label, rankIdx);
+                    } else if (newReaches.length > 0) {
+                        const first = newReaches[0];
+                        const waits = Array.isArray(first.reachNumbers) && first.reachNumbers.length > 0
+                            ? `（待ち: ${first.reachNumbers.join(', ')}）`
+                            : '';
+                        const label = newReaches.length === 1
+                            ? `${first.nickname || 'ゲスト'}さん ${waits}`
+                            : `${first.nickname || 'ゲスト'}さん ほか${newReaches.length - 1}名`;
+                        triggerHostCelebration('reach', label, 0);
+                    }
+                }
+                hostParticipantsLoadedOnce = true;
+
+                renderHostParticipants(list);
+            }, (err) => {
+                console.error('Participants snapshot error:', err);
+                showToast('参加者状況の取得に失敗しました');
+            });
+        }
+
+        function subscribeToRoomAsParticipant(code) {
+            cleanupListeners();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', code);
+            unsubRoom = onSnapshot(roomRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (typeof data.title === 'string') applyTitle(data.title);
+
+                    const roomMax = normalizeMaxNumber(data.maxNumber || DEFAULT_MAX_NUMBER);
+                    const maxChanged = roomMax !== totalNumbers;
+                    if (maxChanged) {
+                        applyMaxNumberUI(roomMax);
+                        generateNewCard();
+                        if (autoMark) {
+                            (data.drawnNumbers || []).forEach(n => autoPunchNumber(n));
+                        }
+                    }
+
+                    const newDrawn = (data.drawnNumbers || []).filter(n => n <= totalNumbers);
+                    const hadNewNumber = newDrawn.length > drawnNumbers.length;
+                    drawnNumbers = newDrawn;
+
+                    const latest = drawnNumbers[drawnNumbers.length - 1];
+                    document.getElementById('card-latest-number').textContent = latest || '--';
+
+                    if (hadNewNumber && latest) {
+                        playHitSound();
+                        if (autoMark) {
+                            autoPunchNumber(latest);
+                        }
+                    }
+                    const forceSync = !hasSyncedOnce || maxChanged;
+                    hasSyncedOnce = true;
+                    renderCard(forceSync);
+                    saveParticipantLocal();
+                }
+            }, (err) => console.error('Room snapshot error:', err));
+        }
+
+        async function syncParticipantStatus(status, bingoCount = 0, reachCount = 0, reachNumbers = [], bingoAt = null) {
+            if (!db || !currentUser || !currentRoomCode) return;
+            try {
+                const pRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', currentRoomCode, 'participants', currentUser.uid);
+                const payload = {
+                    nickname: myNickname,
+                    status: status,
+                    bingoCount: bingoCount,
+                    reachCount: reachCount,
+                    reachNumbers: reachNumbers,
+                    updatedAt: Date.now()
+                };
+                if (status === 'bingo' && bingoAt) {
+                    payload.bingoAt = bingoAt;
+                } else if (status !== 'bingo') {
+                    payload.bingoAt = null;
+                }
+                await setDoc(pRef, payload, { merge: true });
+            } catch (e) {
+                console.error('Status sync failed:', e);
+                showToast('参加者状況の送信に失敗しました');
+            }
+        }
+
+        function initBoard() {
+            const board = document.getElementById('number-board');
+            const modeBadge = document.getElementById('board-mode-badge');
+            board.innerHTML = '';
+
+            if (totalNumbers === 75) {
+                modeBadge.textContent = 'B / I / N / G / O';
+                const rows = [
+                    { label: 'B', start: 1, end: 15, color: 'from-rose-500 to-pink-600' },
+                    { label: 'I', start: 16, end: 30, color: 'from-amber-500 to-orange-600' },
+                    { label: 'N', start: 31, end: 45, color: 'from-emerald-500 to-teal-600' },
+                    { label: 'G', start: 46, end: 60, color: 'from-sky-500 to-blue-600' },
+                    { label: 'O', start: 61, end: 75, color: 'from-purple-500 to-indigo-600' }
+                ];
+                rows.forEach(row => {
+                    const rowEl = document.createElement('div');
+                    rowEl.className = 'flex items-center gap-1.5 sm:gap-2';
+                    const badge = document.createElement('div');
+                    badge.className = `w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-lg bg-gradient-to-br ${row.color} flex items-center justify-center font-black text-sm sm:text-lg shadow-md`;
+                    badge.textContent = row.label;
+                    rowEl.appendChild(badge);
+                    const grid = document.createElement('div');
+                    grid.className = 'grid gap-1 flex-1';
+                    grid.style.gridTemplateColumns = 'repeat(15, minmax(0, 1fr))';
+                    for (let n = row.start; n <= row.end; n++) {
+                        const cell = document.createElement('div');
+                        cell.id = `board-cell-${n}`;
+                        cell.className = 'board-cell aspect-square rounded-md sm:rounded-lg bg-white/10 border border-white/10 flex items-center justify-center text-[10px] sm:text-sm font-bold text-indigo-200/70 select-none';
+                        cell.textContent = n;
+                        grid.appendChild(cell);
+                    }
+                    rowEl.appendChild(grid);
+                    board.appendChild(rowEl);
+                });
+            } else {
+                modeBadge.textContent = `カスタム 1〜${totalNumbers}`;
+                const cols = totalNumbers <= 36 ? 6 : 10;
+                const grid = document.createElement('div');
+                grid.className = 'grid gap-1.5 sm:gap-2';
+                grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+                for (let n = 1; n <= totalNumbers; n++) {
+                    const cell = document.createElement('div');
+                    cell.id = `board-cell-${n}`;
+                    cell.className = 'board-cell aspect-square rounded-md sm:rounded-lg bg-white/10 border border-white/10 flex items-center justify-center text-xs sm:text-base font-bold text-indigo-200/70 select-none';
+                    cell.textContent = n;
+                    grid.appendChild(cell);
+                }
+                board.appendChild(grid);
+            }
+        }
+
+        window.handleDrawClick = () => {
+            const available = [];
+            for (let i = 1; i <= totalNumbers; i++) {
+                if (!drawnNumbers.includes(i)) available.push(i);
+            }
+            if (available.length === 0) return;
+            const btn = document.getElementById('btn-draw');
+
+            if (!isRolling) {
+                isRolling = true;
+                getAudioContext();
+                btn.textContent = '🛑 ストップ！';
+                btn.classList.remove('from-yellow-400', 'via-orange-500', 'to-pink-500', 'text-indigo-950');
+                btn.classList.add('from-rose-500', 'to-red-600', 'text-white');
+
+                const numEl = document.getElementById('host-roulette-number');
+                const letterEl = document.getElementById('host-roulette-letter');
+                numEl.classList.remove('roulette-hit');
+                let tick = 0;
+                rollInterval = setInterval(() => {
+                    const randNum = available[Math.floor(Math.random() * available.length)];
+                    const info = getBingoLetter(randNum);
+                    numEl.textContent = randNum;
+                    letterEl.textContent = info.char;
+                    letterEl.className = `text-xl sm:text-2xl font-black tracking-widest px-5 py-1 rounded-full bg-white/15 border border-white/20 mb-2 min-h-[40px] flex items-center justify-center ${info.color}`;
+                    playTickSound(500 + (tick % 3) * 100);
+                    tick++;
+                }, 55);
+            } else {
+                stopRoulette(available);
+            }
+        };
+
+        async function stopRoulette(available) {
+            clearInterval(rollInterval);
+            isRolling = false;
+            const chosen = available[Math.floor(Math.random() * available.length)];
+            drawnNumbers.push(chosen);
+
+            const numEl = document.getElementById('host-roulette-number');
+            const letterEl = document.getElementById('host-roulette-letter');
+            const info = getBingoLetter(chosen);
+            numEl.textContent = chosen;
+            numEl.classList.remove('roulette-hit');
+            void numEl.offsetWidth;
+            numEl.classList.add('roulette-hit');
+            letterEl.textContent = info.char;
+
+            playHitSound();
+            fireConfetti(false);
+            updateHostUI();
+
+            if (db && currentUser && currentRoomCode) {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', currentRoomCode);
+                await setDoc(roomRef, { drawnNumbers: drawnNumbers, updatedAt: Date.now() }, { merge: true });
+            }
+
+            const btn = document.getElementById('btn-draw');
+            if (drawnNumbers.length >= totalNumbers) {
+                btn.textContent = `🎉 全${totalNumbers}番終了！`;
+                btn.disabled = true;
+            } else {
+                btn.textContent = '🎲 スタート！';
+                btn.classList.add('from-yellow-400', 'via-orange-500', 'to-pink-500', 'text-indigo-950');
+                btn.classList.remove('from-rose-500', 'to-red-600', 'text-white');
+            }
+        }
+
+        function updateHostUI() {
+            document.getElementById('stat-drawn').textContent = drawnNumbers.length;
+            document.getElementById('stat-total').textContent = totalNumbers;
+            document.getElementById('stat-remain').textContent = Math.max(0, totalNumbers - drawnNumbers.length);
+            const latest = drawnNumbers[drawnNumbers.length - 1];
+            for (let n = 1; n <= totalNumbers; n++) {
+                const cell = document.getElementById(`board-cell-${n}`);
+                if (!cell) continue;
+                cell.classList.remove('drawn', 'latest');
+                if (drawnNumbers.includes(n)) {
+                    cell.classList.add('drawn');
+                    if (n === latest) cell.classList.add('latest');
+                }
+            }
+            const recentEl = document.getElementById('recent-history');
+            if (drawnNumbers.length === 0) {
+                recentEl.innerHTML = '<span class="text-xs text-indigo-300/70">まだ抽選されていません</span>';
+            } else {
+                recentEl.innerHTML = '';
+                [...drawnNumbers].reverse().slice(0, 12).forEach((n, idx) => {
+                    const chip = document.createElement('div');
+                    chip.className = `shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-black text-sm border ${
+                        idx === 0 ? 'bg-gradient-to-br from-pink-500 to-rose-500 text-white border-white shadow-lg' : 'bg-white/15 text-indigo-100 border-white/20'
+                    }`;
+                    chip.textContent = n;
+                    recentEl.appendChild(chip);
+                });
+            }
+        }
+
+        function renderHostParticipants(list) {
+            document.getElementById('stat-participants').textContent = list.length;
+            const reachCount = list.filter(p => p.status === 'reach').length;
+            const bingoCount = list.filter(p => p.status === 'bingo').length;
+            document.getElementById('stat-reach').textContent = reachCount;
+            document.getElementById('stat-bingo').textContent = bingoCount;
+
+            const container = document.getElementById('host-participants-list');
+            if (list.length === 0) {
+                container.innerHTML = '<div class="text-xs text-indigo-300/70 text-center py-2">参加者を待っています...</div>';
+                return;
+            }
+            container.innerHTML = '';
+            let bingoRank = 0;
+            list.forEach(p => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between bg-white/5 px-3 py-1.5 rounded-lg text-sm gap-2';
+
+                const leftWrap = document.createElement('div');
+                leftWrap.className = 'min-w-0 flex flex-col';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'font-bold truncate';
+                nameSpan.textContent = p.nickname || 'ゲスト';
+                leftWrap.appendChild(nameSpan);
+
+                if (p.status === 'reach' && Array.isArray(p.reachNumbers) && p.reachNumbers.length > 0) {
+                    const waitSpan = document.createElement('span');
+                    waitSpan.className = 'text-[11px] text-amber-200/90 font-bold truncate';
+                    waitSpan.textContent = `待ち: ${p.reachNumbers.join(', ')}`;
+                    leftWrap.appendChild(waitSpan);
+                }
+
+                const badge = document.createElement('span');
+                if (p.status === 'bingo') {
+                    bingoRank++;
+                    const medal = bingoRank === 1 ? '🥇 ' : bingoRank === 2 ? '🥈 ' : bingoRank === 3 ? '🥉 ' : '🎉 ';
+                    badge.className = 'text-[11px] px-2 py-0.5 rounded bg-pink-500 text-white font-black animate-pulse shrink-0';
+                    badge.textContent = `${medal}${bingoRank}番目 BINGO!`;
+                } else if (p.status === 'reach') {
+                    badge.className = 'text-[11px] px-2 py-0.5 rounded bg-amber-500 text-indigo-950 font-black shrink-0';
+                    badge.textContent = '🔥 リーチ!';
+                } else {
+                    badge.className = 'text-[11px] px-2 py-0.5 rounded bg-white/10 text-indigo-200 shrink-0';
+                    badge.textContent = '参加中';
+                }
+                row.appendChild(leftWrap);
+                row.appendChild(badge);
+                container.appendChild(row);
+            });
+        }
+
+        function generateNewCard() {
+            cardNumbers = [[], [], [], [], []];
+            cardPunched = [[], [], [], [], []];
+            lastAnnouncedStatus = 'playing';
+            lastReachNumbersKey = '';
+            myBingoAt = null;
+
+            if (totalNumbers === 75) {
+                for (let col = 0; col < 5; col++) {
+                    const min = col * 15 + 1;
+                    const pool = [];
+                    for (let n = min; n < min + 15; n++) pool.push(n);
+                    for (let i = pool.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [pool[i], pool[j]] = [pool[j], pool[i]];
+                    }
+                    for (let row = 0; row < 5; row++) {
+                        if (row === 2 && col === 2) {
+                            cardNumbers[row][col] = 'FREE';
+                            cardPunched[row][col] = true;
+                        } else {
+                            cardNumbers[row][col] = pool[row];
+                            cardPunched[row][col] = false;
+                        }
+                    }
+                }
+            } else {
+                const pool = Array.from({ length: totalNumbers }, (_, i) => i + 1);
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                let idx = 0;
+                for (let row = 0; row < 5; row++) {
+                    for (let col = 0; col < 5; col++) {
+                        if (row === 2 && col === 2) {
+                            cardNumbers[row][col] = 'FREE';
+                            cardPunched[row][col] = true;
+                        } else {
+                            cardNumbers[row][col] = pool[idx++];
+                            cardPunched[row][col] = false;
+                        }
+                    }
+                }
+            }
+            saveParticipantLocal();
+        }
+
+        function autoPunchNumber(num) {
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 5; c++) {
+                    if (cardNumbers[r][c] === num) {
+                        cardPunched[r][c] = true;
+                    }
+                }
+            }
+            saveParticipantLocal();
+        }
+
+        window.onAutoMarkToggle = () => {
+            autoMark = document.getElementById('toggle-auto-mark').checked;
+            if (autoMark) {
+                drawnNumbers.forEach(n => autoPunchNumber(n));
+            }
+            renderCard(false);
+            saveParticipantLocal();
+        };
+
+        function renderCard(forceSync = false) {
+            const grid = document.getElementById('bingo-card-grid');
+            grid.innerHTML = '';
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 5; c++) {
+                    const val = cardNumbers[r][c];
+                    const punched = cardPunched[r][c];
+                    const isDrawn = val !== 'FREE' && drawnNumbers.includes(val);
+                    const btn = document.createElement('button');
+                    btn.className = `card-cell relative aspect-square rounded-xl flex items-center justify-center font-black text-lg sm:text-2xl border-2 cursor-pointer ${
+                        val === 'FREE' ? 'free text-xs sm:text-sm'
+                        : punched ? 'punched'
+                        : isDrawn ? 'bg-amber-500/20 text-yellow-200 drawn-hint'
+                        : 'bg-white/15 border-white/20 text-white hover:bg-white/25'
+                    }`;
+                    btn.textContent = val;
+                    btn.onclick = () => {
+                        if (r === 2 && c === 2) return;
+                        cardPunched[r][c] = !cardPunched[r][c];
+                        playTickSound(cardPunched[r][c] ? 800 : 400);
+                        renderCard(false);
+                        saveParticipantLocal();
+                    };
+                    grid.appendChild(btn);
+                }
+            }
+            checkBingoStatus(forceSync);
+        }
+
+        let lastVisualBingoCount = 0;
+        let lastVisualReachCount = 0;
+        let celebrationTimer = null;
+
+        function showCelebrationOverlay(type, lineCount) {
+            const overlay = document.getElementById('celebration-overlay');
+            const card = document.getElementById('celebration-card');
+            const emoji = document.getElementById('celebration-emoji');
+            const title = document.getElementById('celebration-title');
+            const sub = document.getElementById('celebration-sub');
+            if (!overlay || !card) return;
+
+            if (type === 'bingo') {
+                card.className = 'px-8 py-6 rounded-3xl text-center shadow-2xl border-4 border-yellow-300 bg-gradient-to-br from-pink-500 via-orange-500 to-yellow-500 transform transition-all animate-bounce';
+                emoji.textContent = '🎉';
+                title.textContent = 'BINGO!!';
+                sub.textContent = `${lineCount}ライン達成！おめでとうございます！`;
+            } else {
+                card.className = 'px-8 py-6 rounded-3xl text-center shadow-2xl border-4 border-amber-200 bg-gradient-to-br from-amber-500 to-orange-500 transform transition-all animate-pulse';
+                emoji.textContent = '🔥';
+                title.textContent = 'リーチ！';
+                sub.textContent = `${lineCount}ライン！あと1つ！`;
+            }
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            if (celebrationTimer) clearTimeout(celebrationTimer);
+            celebrationTimer = setTimeout(() => {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }, type === 'bingo' ? 3200 : 2200);
+        }
+
+        function triggerReachCelebration(lineCount) {
+            playReachSound();
+            if (typeof confetti !== 'undefined') {
+                confetti({ particleCount: 30, spread: 60, origin: { y: 0.65 }, colors: ['#fde047', '#f59e0b', '#fb923c'] });
+            }
+            showCelebrationOverlay('reach', lineCount);
+            showToast(`🔥 リーチ！ (${lineCount}ライン) あと1つ！`);
+        }
+
+        function triggerBingoCelebration(lineCount) {
+            playBingoSound();
+            fireConfetti(true);
+            showCelebrationOverlay('bingo', lineCount);
+            showToast(`🎉 BINGO!! (${lineCount}ライン達成) おめでとうございます！`);
+        }
+
+        function triggerHostCelebration(type, textLabel, rank = 0) {
+            const overlay = document.getElementById('celebration-overlay');
+            const card = document.getElementById('celebration-card');
+            const emoji = document.getElementById('celebration-emoji');
+            const title = document.getElementById('celebration-title');
+            const sub = document.getElementById('celebration-sub');
+            if (!overlay || !card) return;
+
+            if (type === 'bingo') {
+                playBingoSound();
+                fireConfetti(true);
+                card.className = 'px-8 py-6 rounded-3xl text-center shadow-2xl border-4 border-yellow-300 bg-gradient-to-br from-pink-500 via-orange-500 to-yellow-500 transform transition-all animate-bounce';
+                emoji.textContent = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '🎉';
+                title.textContent = rank > 0 ? `BINGO!! (${rank}番目)` : 'BINGO!!';
+                sub.textContent = textLabel;
+                showToast(`🎉 ${textLabel} がビンゴ！（${rank}番目）`);
+            } else {
+                playReachSound();
+                if (typeof confetti !== 'undefined') {
+                    confetti({ particleCount: 30, spread: 60, origin: { y: 0.65 }, colors: ['#fde047', '#f59e0b', '#fb923c'] });
+                }
+                card.className = 'px-8 py-6 rounded-3xl text-center shadow-2xl border-4 border-amber-200 bg-gradient-to-br from-amber-500 to-orange-500 transform transition-all animate-pulse';
+                emoji.textContent = '🔥';
+                title.textContent = 'リーチ！';
+                sub.textContent = textLabel;
+                showToast(`🔥 リーチ！ ${textLabel}`);
+            }
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            if (celebrationTimer) clearTimeout(celebrationTimer);
+            celebrationTimer = setTimeout(() => {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }, type === 'bingo' ? 3200 : 2200);
+        }
+
+        function checkBingoStatus(forceSync = false) {
+            const effectiveHit = (r, c) => {
+                if (r === 2 && c === 2) return true;
+                const val = cardNumbers[r][c];
+                return drawnNumbers.includes(val);
+            };
+            let hostBingoCount = 0;
+            let hostReachCount = 0;
+            const reachNumberSet = new Set();
+
+            const coordLines = [];
+            for (let i = 0; i < 5; i++) {
+                coordLines.push([[i,0],[i,1],[i,2],[i,3],[i,4]]);
+                coordLines.push([[0,i],[1,i],[2,i],[3,i],[4,i]]);
+            }
+            coordLines.push([[0,0],[1,1],[2,2],[3,3],[4,4]]);
+            coordLines.push([[0,4],[1,3],[2,2],[3,1],[4,0]]);
+
+            coordLines.forEach(line => {
+                const misses = [];
+                line.forEach(([r, c]) => {
+                    if (!effectiveHit(r, c)) misses.push(cardNumbers[r][c]);
+                });
+                if (misses.length === 0) hostBingoCount++;
+                else if (misses.length === 1) {
+                    hostReachCount++;
+                    if (typeof misses[0] === 'number') reachNumberSet.add(misses[0]);
+                }
+            });
+
+            const reachNumbers = Array.from(reachNumberSet).sort((a, b) => a - b);
+            const reachKey = reachNumbers.join(',');
+            const hostStatus = hostBingoCount > 0 ? 'bingo' : (hostReachCount > 0 ? 'reach' : 'playing');
+
+            if (hostStatus === 'bingo' && !myBingoAt) {
+                myBingoAt = Date.now();
+                saveParticipantLocal();
+            } else if (hostStatus !== 'bingo' && myBingoAt) {
+                myBingoAt = null;
+                saveParticipantLocal();
+            }
+
+            if (lastAnnouncedStatus !== hostStatus || lastReachNumbersKey !== reachKey || forceSync) {
+                lastAnnouncedStatus = hostStatus;
+                lastReachNumbersKey = reachKey;
+                syncParticipantStatus(hostStatus, hostBingoCount, hostReachCount, reachNumbers, myBingoAt);
+            }
+
+            const banner = document.getElementById('card-status-banner');
+            const prevVisual = banner.dataset.visualStatus || 'playing';
+            if (hostBingoCount > 0) {
+                banner.innerHTML = `🎉 <span class="text-yellow-300 text-lg mx-1">BINGO!! (${hostBingoCount}ライン)</span> おめでとう！ 🎉`;
+                banner.className = 'mt-4 py-2 px-3 rounded-xl bg-gradient-to-r from-pink-500/80 to-orange-500/80 text-center font-black text-white shadow-lg animate-bounce';
+                if (prevVisual !== 'bingo' || hostBingoCount > lastVisualBingoCount) {
+                    triggerBingoCelebration(hostBingoCount);
+                    if (hostStatus === 'bingo' && !forceSync) {
+                        syncParticipantStatus('bingo', hostBingoCount, hostReachCount, reachNumbers, myBingoAt);
+                    }
+                }
+                lastVisualBingoCount = hostBingoCount;
+                banner.dataset.visualStatus = 'bingo';
+            } else if (hostReachCount > 0) {
+                lastVisualBingoCount = 0;
+                banner.innerHTML = `🔥 <span class="text-amber-300 mx-1">リーチ！ (${hostReachCount}ライン)</span> あと1つ！`;
+                banner.className = 'mt-4 py-2 px-3 rounded-xl bg-amber-500/30 border border-amber-400/50 text-center font-black text-amber-100';
+                if (prevVisual !== 'reach' || hostReachCount > lastVisualReachCount) {
+                    triggerReachCelebration(hostReachCount);
+                }
+                lastVisualReachCount = hostReachCount;
+                banner.dataset.visualStatus = 'reach';
+            } else {
+                lastVisualBingoCount = 0;
+                lastVisualReachCount = 0;
+                banner.innerHTML = drawnNumbers.length === 0 ? '司会者の抽選を待っています...' : '光っている数字をタップして穴をあけよう！';
+                banner.className = 'mt-4 py-2 px-3 rounded-xl bg-white/10 text-center font-black text-sm text-indigo-100';
+                banner.dataset.visualStatus = 'playing';
+            }
+        }
+
+        let currentModalAction = null;
+        window.openResetModal = () => {
+            if (isRolling) return;
+            document.getElementById('modal-icon').textContent = '🔄';
+            document.getElementById('modal-title').textContent = 'ゲームをリセット';
+            document.getElementById('modal-message').textContent = 'この部屋の抽選履歴をすべて消去して最初からやり直しますか？';
+            currentModalAction = async () => {
+                drawnNumbers = [];
+                knownHostBingoIds = new Set();
+                knownHostReachIds = new Set();
+                document.getElementById('host-roulette-number').textContent = '--';
+                document.getElementById('host-roulette-letter').textContent = 'READY';
+                const btn = document.getElementById('btn-draw');
+                btn.disabled = false;
+                btn.textContent = '🎲 スタート！';
+                btn.classList.add('from-yellow-400', 'via-orange-500', 'to-pink-500', 'text-indigo-950');
+                btn.classList.remove('from-rose-500', 'to-red-600', 'text-white');
+                updateHostUI();
+                if (db && currentUser && currentRoomCode) {
+                    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'bingo_rooms', currentRoomCode);
+                    await setDoc(roomRef, { drawnNumbers: [], updatedAt: Date.now() }, { merge: true });
+                }
+                showToast('ゲームをリセットしました');
+            };
+            showModal();
+        };
+
+        window.openNewCardModal = () => {
+            document.getElementById('modal-icon').textContent = '🔀';
+            document.getElementById('modal-title').textContent = 'カードを作り直す';
+            document.getElementById('modal-message').textContent = '現在のビンゴカードを破棄して、新しいランダムなカードを作りますか？';
+            currentModalAction = () => {
+                generateNewCard();
+                if (autoMark) drawnNumbers.forEach(n => autoPunchNumber(n));
+                renderCard(true);
+            };
+            showModal();
+        };
+
+        function showModal() {
+            const overlay = document.getElementById('modal-overlay');
+            overlay.classList.remove('hidden'); overlay.classList.add('flex');
+            document.getElementById('modal-confirm-btn').onclick = () => {
+                if (currentModalAction) currentModalAction();
+                closeModal();
+            };
+        }
+        window.closeModal = () => {
+            const overlay = document.getElementById('modal-overlay');
+            overlay.classList.add('hidden'); overlay.classList.remove('flex');
+            currentModalAction = null;
+        };
+
+        function saveParticipantLocal() {
+            try {
+                localStorage.setItem('bingo_github_participant', JSON.stringify({
+                    role: 'participant',
+                    roomCode: currentRoomCode,
+                    maxNumber: totalNumbers,
+                    nickname: myNickname,
+                    cardNumbers,
+                    cardPunched,
+                    autoMark,
+                    bingoAt: myBingoAt
+                }));
+            } catch (e) {}
+        }
+        function loadParticipantLocal() {
+            try {
+                const raw = localStorage.getItem('bingo_github_participant');
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) { return null; }
+        }
+        function clearParticipantSession() {
+            try {
+                localStorage.removeItem('bingo_github_participant');
+            } catch (e) {}
+        }
+
+        function restoreSessionIfAny() {
+            const saved = loadParticipantLocal();
+            if (saved && saved.roomCode) {
+                document.getElementById('join-room-input').value = saved.roomCode;
+                if (saved.nickname) document.getElementById('join-name-input').value = saved.nickname;
+                if (saved.role === 'participant' && Array.isArray(saved.cardNumbers) && saved.cardNumbers.length === 5) {
+                    applyMaxNumberUI(saved.maxNumber || DEFAULT_MAX_NUMBER);
+                    myNickname = saved.nickname || 'ゲスト';
+                    currentRole = 'participant';
+                    currentRoomCode = saved.roomCode;
+                    cardNumbers = saved.cardNumbers;
+                    cardPunched = saved.cardPunched || [];
+                    autoMark = !!saved.autoMark;
+                    myBingoAt = saved.bingoAt || null;
+                    hasSyncedOnce = false;
+
+                    document.getElementById('card-room-code').textContent = currentRoomCode;
+                    document.getElementById('card-nickname-display').textContent = myNickname;
+                    document.getElementById('toggle-auto-mark').checked = autoMark;
+
+                    showView('card');
+                    renderCard(true);
+
+                    if (db && currentUser) {
+                        subscribeToRoomAsParticipant(currentRoomCode);
+                    }
+                    showToast(`ルーム「${currentRoomCode}」に再接続しました`);
+                }
+            }
+        }
+
+        window.onload = initFirebase;
+    </script>
+</body>
+</html>
